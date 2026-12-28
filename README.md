@@ -3,14 +3,26 @@
 Version **1.4.0** — Zero-server, **one-link**, **single-section** local plugin for **Nuvio** (`NuvioMobile`, `NuvioTV`, `NuvioTVSmart` webOS 5+/Tizen 5.5+, and `NuvioDesktop`).
 Runs directly on your device using your own residential IP — no terminal, no PC server, no cloud hosting limits, **$0 forever**.
 
-## One-Link Install in Nuvio
+> **⚠️ Beta Notice**
+>
+> This project is currently in **Beta** and still lacks customization options such as **audio selection**, **quality selection**, and other preferences. These and many more features are planned for upcoming updates.
+>
+> - **Slowness / Heavy Traffic:** Streams or lookups can occasionally be slow under heavy use. If you want maximum speed and control, you can **self-host** your own instance using the guide in [Boss17536/moviebox-stremio-addon](https://github.com/Boss17536/moviebox-stremio-addon).
+> - **First-Time Plugin Install:** After installing the plugin for the first time, if it feels slow, **wait 2–3 minutes** and then try again.
+> - **More Coming Soon:** Stay tuned for upcoming updates — faster performance and new features are on the way.
+
+## Plugin Install Link (for Nuvio)
 
 1. Open **Nuvio** → **Settings** → **Plugins** (or **Local Scrapers**)
-2. Paste this repository URL and tap **Add** / **Refresh**:
-   ```text
-   https://raw.githubusercontent.com/Boss17536/moviebox-nuvio-plugin/refs/heads/main
-   ```
-   *(If a specific Nuvio client asks for the direct manifest file, paste `https://raw.githubusercontent.com/Boss17536/moviebox-nuvio-plugin/refs/heads/main/manifest.json`.)*
+2. Paste one of the links below and tap **Add** / **Refresh**:
+   - **Direct manifest link:**
+     ```text
+     https://raw.githubusercontent.com/Boss17536/moviebox-nuvio-plugin/main/manifest.json
+     ```
+   - **Repo base link (if your Nuvio version asks for the repo root):**
+     ```text
+     https://raw.githubusercontent.com/Boss17536/moviebox-nuvio-plugin/refs/heads/main
+     ```
 3. You get **one single section (`MovieBox Fast`)** that resolves **3–4 quality streams** (`1080p`, `720p`, `Lyra 720p` backup, `360p`) in **2 HTTP calls** on typical hits and keeps `#1` strictly at the top.
 
 ## What Changed in v1.4.0
