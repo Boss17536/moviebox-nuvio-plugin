@@ -1,25 +1,20 @@
-# MovieBox Fast para Nuvio
+# SoloLatino para Nuvio
 
-Versión 1.5.0. Complemento local de una sola sección para Nuvio.
+Proveedor experimental de SoloLatino.net para Nuvio.
 
 ## Instalación
 
-Añade este manifiesto en la sección de plugins o scrapers locales de Nuvio.
+Añade este manifiesto en Nuvio.
 
-```text
-https://raw.githubusercontent.com/Opsrodriguez/ESmoviebox-nuvio-plugin/spanish-latino-first-valid/manifest.json
-```
+`https://raw.githubusercontent.com/Opsrodriguez/ESmoviebox-nuvio-plugin/spanish-latino-first-valid/manifest.json`
 
-## Filtro de idioma
+## Alcance
 
-Acepta pistas identificadas como español latinoamericano y pistas identificadas genéricamente como Spanish o Español. Rechaza las que indiquen expresamente español de España, como `es-ES`, Spain o Castilian. Si el proveedor no informa el idioma, la pista se descarta para evitar devolver audio de otro idioma.
+- SoloLatino es el único proveedor de catálogo.
+- Se intentan servidores compatibles con extracción directa HLS.
+- Se excluye VOE y cualquier enlace que no pueda verificarse como playlist HLS.
+- No se abre el navegador ni una página externa para reproducir.
 
-## Selección de fuentes
+## Estado
 
-VidRock, Vidora y MovySX se consultan en paralelo. Astra y Lyra, así como los servidores de MovySX, también se verifican en paralelo. Se devuelve el primer proveedor que entregue una fuente válida.
-
-No se prioriza un proveedor ni se ordenan los resultados por calidad.
-
-## Pruebas
-
-El proyecto incluye `test.js`. Ejecuta `node test.js` en un entorno con Node.js y acceso a Internet. Las pruebas en vivo dependen de los proveedores externos.
+Implementación experimental. La compatibilidad del flujo de cookies, Anubis, los hosters y el formato de stream debe validarse en Nuvio Desktop. Si no se obtiene un HLS directo verificable, el proveedor devuelve cero streams.
