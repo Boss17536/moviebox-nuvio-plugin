@@ -495,87 +495,60 @@ function tryVidrock(idStr, isTv, se, ep) {
     if (!isSpanishLatino(astraRawLang)) astraUrl = "";
     if (!isSpanishLatino(lyraRawLang)) lyraUrl = "";
 
-    function verifyLyraOnly() {
-      if (!lyraUrl) return Promise.resolve([]);
-      return fetchPlaylistMeta(lyraUrl).then(function (res) {
-        if (String(res.text || "").replace(/^\s+/, "").indexOf("#EXTM3U") !== 0 || containsPlaceholderMarker(res.text)) {
-          return [];
+    function verifyCandidate(url, source, language) {
+      if (!url) return Promise.resolve([]);
+      return fetchPlaylistMeta(url).then(function (res) {
+        var trimmed = String(res.text || "").replace(/^\\s+/, "");
+        if (trimmed.indexOf("#EXTM3U") !== 0 || containsPlaceholderMarker(res.text)) return [];
+        var out = [];
+        if (source === "VidRock Astra") {
+          var variants = parseMasterVariants(res.text, url);
+          for (var vi = 0; vi < variants.length; vi++) {
+            var v = variants[vi];
+            out.push({
+              source: source, url: v.url, fmt: "HLS", isMp4: false,
+              height: v.height, lang: language,
+              speedTag: "HLS • " + res.ms + "ms (api " + apiMs + "ms)",
+              headers: { "User-Agent": UA }
+            });
+          }
         }
-        return [{
-          source: "VidRock Lyra",
-          url: lyraUrl,
-          fmt: "HLS",
-          isMp4: false,
-          height: parseHeight("", lyraUrl),
-          lang: lyraLang,
-          speedTag: "HLS • " + res.ms + "ms",
-          headers: { "User-Agent": UA }
-        }];
+        if (!out.length) {
+          out.push({
+            source: source, url: url, fmt: "HLS", isMp4: false,
+            height: parseHeight("", url), lang: language,
+            speedTag: "HLS • " + res.ms + "ms (api " + apiMs + "ms)",
+            headers: { "User-Agent": UA }
+          });
+        }
+        return out;
       }).catch(function () { return []; });
     }
 
-    if (!astraUrl) return verifyLyraOnly();
-
-    // Verify ONLY Astra's tiny (<1KB) master playlist — 2 total HTTP calls on typical hit!
-    return fetchPlaylistMeta(astraUrl).then(function (res) {
-      var trimmed = String(res.text || "").replace(/^\s+/, "");
-      if (trimmed.indexOf("#EXTM3U") !== 0 || containsPlaceholderMarker(res.text)) {
-        return verifyLyraOnly();
-      }
-      var variants = parseMasterVariants(res.text, astraUrl);
-      var out = [];
-      if (variants.length) {
-        // Emit every distinct quality tier from Astra's <1KB master (0 extra HTTP calls!)
-        for (var vi = 0; vi < variants.length; vi++) {
-          var v = variants[vi];
-          out.push({
-            source: "VidRock Astra",
-            url: v.url,
-            fmt: "HLS",
-            isMp4: false,
-            height: v.height,
-            lang: astraLang,
-            speedTag: "HLS • " + res.ms + "ms (api " + apiMs + "ms)",
-            headers: { "User-Agent": UA } // verified bare 206 (no Referer/Origin needed)
-          });
-        }
-      } else {
-        out.push({
-          source: "VidRock Astra",
-          url: astraUrl,
-          fmt: "HLS",
-          isMp4: false,
-          height: parseHeight("", astraUrl),
-          lang: astraLang,
-          speedTag: "HLS • " + res.ms + "ms (api " + apiMs + "ms)",
-          headers: { "User-Agent": UA }
-        });
-      }
-      // Emit Lyra as unprobed backup CDN (0 extra HTTP calls; skips 232KB base64 bridge decode!)
-      if (lyraUrl) {
-        var lyraItem = {
-          source: "VidRock Lyra",
-          url: lyraUrl,
-          fmt: "HLS",
-          isMp4: false,
-          height: parseHeight("", lyraUrl),
-          lang: lyraLang,
-          speedTag: "HLS • Backup",
-          headers: { "User-Agent": UA }
-        };
-        // Place Lyra right after same-or-higher Astra tiers so top quality stays #1
-        var insertAt = out.length;
-        for (var li = 0; li < out.length; li++) {
-          if (out[li].height < lyraItem.height) {
-            insertAt = li;
-            break;
+    // Astra y Lyra se verifican a la vez. Gana el primer playlist válido.
+    return new Promise(function (resolve) {
+      var pending = 0;
+      var settled = false;
+      var candidates = [];
+      if (astraUrl) candidates.push(verifyCandidate(astraUrl, "VidRock Astra", astraLang));
+      if (lyraUrl) candidates.push(verifyCandidate(lyraUrl, "VidRock Lyra", lyraLang));
+      pending = candidates.length;
+      if (!pending) { resolve([]); return; }
+      candidates.forEach(function (candidate) {
+        candidate.then(function (list) {
+          if (settled) return;
+          if (list && list.length) {
+            settled = true;
+            resolve(list);
+            return;
           }
-        }
-        out.splice(insertAt, 0, lyraItem);
-      }
-      return out;
-    }).catch(function () {
-      return verifyLyraOnly();
+          pending--;
+          if (!pending && !settled) resolve([]);
+        }).catch(function () {
+          pending--;
+          if (!pending && !settled) resolve([]);
+        });
+      });
     });
   }).catch(function () { return []; });
 }
@@ -656,7 +629,7 @@ function tryVidoraPrism(idStr, isTv, se, ep) {
         fmt: isMp4 ? "MP4" : "HLS",
         isMp4: isMp4,
         height: parseHeight(tr.quality, u),
-        lang: normalizeLang(tr.lang),
+        lang: "Español latino",
         speedTag: (isMp4 ? "MP4" : "HLS") + " • " + ms + "ms",
         headers: headers
       };
