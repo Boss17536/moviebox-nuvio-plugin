@@ -168,8 +168,8 @@ function mockJson(obj, status = 200) {
       if (url.includes("stream.hls.lol/mbox")) {
         return mockJson({
           tracks: [
-            { kind: "mp4", quality: "1080p", lang: "English", url: "https://cdn.example.com/v1080.mp4" },
-            { kind: "mp4", quality: "720p", lang: "English", url: "https://cdn.example.com/v720.mp4" }
+            { kind: "mp4", quality: "1080p", lang: "Latino", url: "https://cdn.example.com/v1080.mp4" },
+            { kind: "mp4", quality: "720p", lang: "Latino", url: "https://cdn.example.com/v720.mp4" }
           ]
         });
       }

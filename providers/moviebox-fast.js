@@ -1,4 +1,4 @@
-// MovieBox Fast v1.4.0 — Ultra-fast unified single-section Nuvio plugin (English-first, 2-hop waterfall)
+// MovieBox Fast v1.5.0 — Spanish Latino-only Nuvio plugin (first valid provider wins)
 // Universal ES5 + Promise chains: compatible with NuvioMobile QuickJS, NuvioTV timerless QuickJS,
 // NuvioTVSmart (LG webOS 5+/6+, Samsung Tizen 5.5 Node 4.4.3 / 6+), and NuvioDesktop.
 //   Step 1: VidRock API (Astra + Lyra only; Nova skipped) -> parse ALL variants from Astra's <1KB master.m3u8
@@ -234,6 +234,18 @@ function normalizeLang(raw, strictUnknown) {
   if (/\b(ta|tam|tamil)\b/.test(low)) return "Tamil";
   if (/\b(te|tel|telugu)\b/.test(low)) return "Telugu";
   return strictUnknown ? "Unknown" : s;
+}
+
+function isSpanishLatino(raw) {
+  var s = String(raw || "").toLowerCase().replace(/[_]/g, "-").trim();
+  if (!s) return false;
+  // Rechazar solo identificadores explícitos de español de España.
+  if (/es-es|spanish \(spain\)|spanish-spain|castilian|españa|spain|european spanish/.test(s)) return false;
+  if (/latino|latam|es-419|spanish-latin-america|latin american spanish|español latino|espanol latino/.test(s)) return true;
+  if (/\bes-(mx|ar|bo|br|cl|co|cr|cu|do|ec|sv|gt|hn|ni|pa|py|pe|pr|uy|ve)\b/.test(s)) return true;
+  // "Spanish" o "Español" sin región se acepta para no descartar fuentes válidas.
+  if (/\b(spanish|español|espanol|es)\b/.test(s)) return true;
+  return false;
 }
 
 function isRegionalOnly(lang) {
@@ -480,90 +492,67 @@ function tryVidrock(idStr, isTv, se, ep) {
       } catch (e) {}
     }
 
-    var astraLang = astraEnt ? normalizeLang(astraEnt.language || "English") : "English";
-    var lyraLang = lyraEnt ? normalizeLang(lyraEnt.language || "English") : "English";
+    var astraRawLang = astraEnt ? (astraEnt.language || astraEnt.lang || astraEnt.audioLanguage || "") : "";
+    var lyraRawLang = lyraEnt ? (lyraEnt.language || lyraEnt.lang || lyraEnt.audioLanguage || "") : "";
+    var astraLang = "Español latino";
+    var lyraLang = "Español latino";
+    if (!isSpanishLatino(astraRawLang)) astraUrl = "";
+    if (!isSpanishLatino(lyraRawLang)) lyraUrl = "";
 
-    function verifyLyraOnly() {
-      if (!lyraUrl) return Promise.resolve([]);
-      return fetchPlaylistMeta(lyraUrl).then(function (res) {
-        if (String(res.text || "").replace(/^\s+/, "").indexOf("#EXTM3U") !== 0 || containsPlaceholderMarker(res.text)) {
-          return [];
+    function verifyCandidate(url, source, language) {
+      if (!url) return Promise.resolve([]);
+      return fetchPlaylistMeta(url).then(function (res) {
+        var trimmed = String(res.text || "").replace(/^\s+/, "");
+        if (trimmed.indexOf("#EXTM3U") !== 0 || containsPlaceholderMarker(res.text)) return [];
+        var out = [];
+        if (source === "VidRock Astra") {
+          var variants = parseMasterVariants(res.text, url);
+          for (var vi = 0; vi < variants.length; vi++) {
+            var v = variants[vi];
+            out.push({
+              source: source, url: v.url, fmt: "HLS", isMp4: false,
+              height: v.height, lang: language,
+              speedTag: "HLS • " + res.ms + "ms (api " + apiMs + "ms)",
+              headers: { "User-Agent": UA }
+            });
+          }
         }
-        return [{
-          source: "VidRock Lyra",
-          url: lyraUrl,
-          fmt: "HLS",
-          isMp4: false,
-          height: parseHeight("", lyraUrl),
-          lang: lyraLang,
-          speedTag: "HLS • " + res.ms + "ms",
-          headers: { "User-Agent": UA }
-        }];
+        if (!out.length) {
+          out.push({
+            source: source, url: url, fmt: "HLS", isMp4: false,
+            height: parseHeight("", url), lang: language,
+            speedTag: "HLS • " + res.ms + "ms (api " + apiMs + "ms)",
+            headers: { "User-Agent": UA }
+          });
+        }
+        return out;
       }).catch(function () { return []; });
     }
 
-    if (!astraUrl) return verifyLyraOnly();
-
-    // Verify ONLY Astra's tiny (<1KB) master playlist — 2 total HTTP calls on typical hit!
-    return fetchPlaylistMeta(astraUrl).then(function (res) {
-      var trimmed = String(res.text || "").replace(/^\s+/, "");
-      if (trimmed.indexOf("#EXTM3U") !== 0 || containsPlaceholderMarker(res.text)) {
-        return verifyLyraOnly();
-      }
-      var variants = parseMasterVariants(res.text, astraUrl);
-      var out = [];
-      if (variants.length) {
-        // Emit every distinct quality tier from Astra's <1KB master (0 extra HTTP calls!)
-        for (var vi = 0; vi < variants.length; vi++) {
-          var v = variants[vi];
-          out.push({
-            source: "VidRock Astra",
-            url: v.url,
-            fmt: "HLS",
-            isMp4: false,
-            height: v.height,
-            lang: astraLang,
-            speedTag: "HLS • " + res.ms + "ms (api " + apiMs + "ms)",
-            headers: { "User-Agent": UA } // verified bare 206 (no Referer/Origin needed)
-          });
-        }
-      } else {
-        out.push({
-          source: "VidRock Astra",
-          url: astraUrl,
-          fmt: "HLS",
-          isMp4: false,
-          height: parseHeight("", astraUrl),
-          lang: astraLang,
-          speedTag: "HLS • " + res.ms + "ms (api " + apiMs + "ms)",
-          headers: { "User-Agent": UA }
-        });
-      }
-      // Emit Lyra as unprobed backup CDN (0 extra HTTP calls; skips 232KB base64 bridge decode!)
-      if (lyraUrl) {
-        var lyraItem = {
-          source: "VidRock Lyra",
-          url: lyraUrl,
-          fmt: "HLS",
-          isMp4: false,
-          height: parseHeight("", lyraUrl),
-          lang: lyraLang,
-          speedTag: "HLS • Backup",
-          headers: { "User-Agent": UA }
-        };
-        // Place Lyra right after same-or-higher Astra tiers so top quality stays #1
-        var insertAt = out.length;
-        for (var li = 0; li < out.length; li++) {
-          if (out[li].height < lyraItem.height) {
-            insertAt = li;
-            break;
+    // Astra y Lyra se verifican a la vez. Gana el primer playlist válido.
+    return new Promise(function (resolve) {
+      var pending = 0;
+      var settled = false;
+      var candidates = [];
+      if (astraUrl) candidates.push(verifyCandidate(astraUrl, "VidRock Astra", astraLang));
+      if (lyraUrl) candidates.push(verifyCandidate(lyraUrl, "VidRock Lyra", lyraLang));
+      pending = candidates.length;
+      if (!pending) { resolve([]); return; }
+      candidates.forEach(function (candidate) {
+        candidate.then(function (list) {
+          if (settled) return;
+          if (list && list.length) {
+            settled = true;
+            resolve(list);
+            return;
           }
-        }
-        out.splice(insertAt, 0, lyraItem);
-      }
-      return out;
-    }).catch(function () {
-      return verifyLyraOnly();
+          pending--;
+          if (!pending && !settled) resolve([]);
+        }).catch(function () {
+          pending--;
+          if (!pending && !settled) resolve([]);
+        });
+      });
     });
   }).catch(function () { return []; });
 }
@@ -637,13 +626,14 @@ function tryVidoraPrism(idStr, isTv, se, ep) {
       var isMp4 = kind === "mp4" || (kind !== "hls" && kind !== "m3u8" && low.indexOf(".mp4") !== -1);
       var headers = { "User-Agent": UA };
       if (isHlsLolHost(u)) headers["Referer"] = VIDORA_SITE + "/";
+      if (!isSpanishLatino(tr.lang || tr.language || tr.audioLanguage || tr.audio || "")) continue;
       var item = {
         source: "Vidora",
         url: u,
         fmt: isMp4 ? "MP4" : "HLS",
         isMp4: isMp4,
         height: parseHeight(tr.quality, u),
-        lang: normalizeLang(tr.lang),
+        lang: "Español latino",
         speedTag: (isMp4 ? "MP4" : "HLS") + " • " + ms + "ms",
         headers: headers
       };
@@ -655,16 +645,13 @@ function tryVidoraPrism(idStr, isTv, se, ep) {
     if (mp4s.length) {
       var hasGlobal = mp4s.some(function (s) { return !isRegionalOnly(s.lang); });
       if (hasGlobal) mp4s = mp4s.filter(function (s) { return !isRegionalOnly(s.lang); });
-      mp4s.sort(function (a, b) { return rankFallbackStream(b) - rankFallbackStream(a); });
       return dedupAndCap(mp4s);
     }
 
     if (!hls.length) return [];
     var hasGlobalHls = hls.some(function (s) { return !isRegionalOnly(s.lang); });
     if (hasGlobalHls) hls = hls.filter(function (s) { return !isRegionalOnly(s.lang); });
-    hls.sort(function (a, b) { return rankFallbackStream(b) - rankFallbackStream(a); });
-
-    // Verify at most the top 1 HLS playlist (avoid fan-out)
+    // Verify the first HLS candidate in the provider's original order.
     var top = hls[0];
     return withTimeout(
       fetch(top.url, {
@@ -709,7 +696,8 @@ function fetchMovyShard(shard, qs, seed, tmdbIdNum) {
       var u = String((src && (src.url || src.file)) || "").trim();
       if (!u || !isSafeHttpsUrl(u)) continue;
       var qStr = String((src && src.quality) || "auto");
-      var langStr = String((src && (src.lang || src.language)) || "");
+      var langStr = String((src && (src.lang || src.language || src.audioLanguage || src.audio)) || "");
+      if (!isSpanishLatino(langStr)) continue;
       var isMp4 = u.toLowerCase().indexOf(".mp4") !== -1;
       out.push({
         source: "MovySX",
@@ -717,7 +705,7 @@ function fetchMovyShard(shard, qs, seed, tmdbIdNum) {
         fmt: isMp4 ? "MP4" : "HLS",
         isMp4: isMp4,
         height: parseHeight(qStr, u),
-        lang: normalizeLang(qStr + " " + langStr, true),
+        lang: "Español latino",
         speedTag: (isMp4 ? "MP4" : "HLS") + " • " + ms + "ms",
         headers: {
           "User-Agent": UA,
@@ -726,9 +714,6 @@ function fetchMovyShard(shard, qs, seed, tmdbIdNum) {
         }
       });
     }
-    var hasGlobal = out.some(function (s) { return !isRegionalOnly(s.lang); });
-    if (hasGlobal) out = out.filter(function (s) { return !isRegionalOnly(s.lang); });
-    out.sort(function (a, b) { return rankFallbackStream(b) - rankFallbackStream(a); });
     return dedupAndCap(out);
   }).catch(function () { return []; });
 }
@@ -757,9 +742,24 @@ function tryMovysxFallback(idStr, tmdbIdNum, isTv, se, ep) {
       "&seasonId=" + se +
       "&enc=2" +
       "&seed=" + encodeURIComponent(seed);
-    return fetchMovyShard(MOVY_SHARDS[0], qs, seed, tmdbIdNum).then(function (list) {
-      if (list && list.length) return list;
-      return fetchMovyShard(MOVY_SHARDS[1], qs, seed, tmdbIdNum);
+    return new Promise(function (resolve) {
+      var pending = MOVY_SHARDS.length;
+      var settled = false;
+      MOVY_SHARDS.forEach(function (shard) {
+        fetchMovyShard(shard, qs, seed, tmdbIdNum).then(function (list) {
+          if (settled) return;
+          if (list && list.length) {
+            settled = true;
+            resolve(list);
+            return;
+          }
+          pending--;
+          if (!pending && !settled) resolve([]);
+        }).catch(function () {
+          pending--;
+          if (!pending && !settled) resolve([]);
+        });
+      });
     });
   }).catch(function () { return []; });
 }
@@ -794,15 +794,33 @@ function getStreams(tmdbId, mediaType, season, episode) {
   var se = season != null ? Number(season) : 1;
   var ep = episode != null ? Number(episode) : 1;
 
-  // Strict low-hop waterfall: Step 1 -> Step 2 (miss only) -> Step 3 (miss only)
-  return tryVidrock(idStr, isTv, se, ep).then(function (vr) {
-    if (vr && vr.length) return formatStreams(vr);
-    return tryVidoraPrism(idStr, isTv, se, ep).then(function (vd) {
-      if (vd && vd.length) return formatStreams(vd);
-      return tryMovysxFallback(idStr, tmdbIdNum, isTv, se, ep).then(function (mv) {
-        return mv && mv.length ? formatStreams(mv) : [];
+  function firstNonEmpty(tasks) {
+    return new Promise(function (resolve) {
+      var pending = tasks.length;
+      var settled = false;
+      tasks.forEach(function (task) {
+        Promise.resolve().then(task).then(function (list) {
+          if (!settled && list && list.length) {
+            settled = true;
+            resolve(list);
+            return;
+          }
+          pending--;
+          if (!settled && pending === 0) resolve([]);
+        }).catch(function () {
+          pending--;
+          if (!settled && pending === 0) resolve([]);
+        });
       });
     });
+  }
+
+  return firstNonEmpty([
+    function () { return tryVidrock(idStr, isTv, se, ep); },
+    function () { return tryVidoraPrism(idStr, isTv, se, ep); },
+    function () { return tryMovysxFallback(idStr, tmdbIdNum, isTv, se, ep); }
+  ]).then(function (list) {
+    return formatStreams(list);
   }).catch(function (err) {
     console.error("[MovieBoxFast] Error:", err && err.message ? err.message : String(err));
     return [];
