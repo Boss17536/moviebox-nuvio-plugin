@@ -738,9 +738,24 @@ function tryMovysxFallback(idStr, tmdbIdNum, isTv, se, ep) {
       "&seasonId=" + se +
       "&enc=2" +
       "&seed=" + encodeURIComponent(seed);
-    return fetchMovyShard(MOVY_SHARDS[0], qs, seed, tmdbIdNum).then(function (list) {
-      if (list && list.length) return list;
-      return fetchMovyShard(MOVY_SHARDS[1], qs, seed, tmdbIdNum);
+    return new Promise(function (resolve) {
+      var pending = MOVY_SHARDS.length;
+      var settled = false;
+      MOVY_SHARDS.forEach(function (shard) {
+        fetchMovyShard(shard, qs, seed, tmdbIdNum).then(function (list) {
+          if (settled) return;
+          if (list && list.length) {
+            settled = true;
+            resolve(list);
+            return;
+          }
+          pending--;
+          if (!pending && !settled) resolve([]);
+        }).catch(function () {
+          pending--;
+          if (!pending && !settled) resolve([]);
+        });
+      });
     });
   }).catch(function () { return []; });
 }
