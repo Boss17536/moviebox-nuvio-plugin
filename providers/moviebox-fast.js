@@ -498,7 +498,7 @@ function tryVidrock(idStr, isTv, se, ep) {
     function verifyCandidate(url, source, language) {
       if (!url) return Promise.resolve([]);
       return fetchPlaylistMeta(url).then(function (res) {
-        var trimmed = String(res.text || "").replace(/^\\s+/, "");
+        var trimmed = String(res.text || "").replace(/^\s+/, "");
         if (trimmed.indexOf("#EXTM3U") !== 0 || containsPlaceholderMarker(res.text)) return [];
         var out = [];
         if (source === "VidRock Astra") {
