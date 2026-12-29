@@ -5,7 +5,7 @@
     {
       "id": "moviebox-fast",
       "name": "MovieBox Fast",
-      "description": "Ultra-fast 2-hop English-first plugin (VidRock Astra multi-quality 1080p/720p/360p + Lyra backup in 2 HTTP calls, precomputed AES-256-CTR, ES5 universal for Android/TV/webOS/Tizen/Desktop)",
+      "description": "Spanish Latino-only plugin. Accepts the first provider returning a valid Latino Spanish stream.",
       "version": "1.4.0",
       "author": "Boss17536",
       "supportedTypes": ["movie", "tv"],
@@ -13,7 +13,7 @@
       "enabled": true,
       "formats": ["mp4", "m3u8"],
       "logo": "https://www.google.com/s2/favicons?domain=vidora.ac&sz=128",
-      "contentLanguage": ["en"]
+      "contentLanguage": ["es-419"]
     }
   ]
 }
