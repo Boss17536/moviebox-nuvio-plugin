@@ -30,6 +30,78 @@ var VIDORA_MS = 2800;
 var MOVY_MS = 2200;
 var MAX_RESULTS = 8;
 
+// Strict English-only in-memory audio guard (set false to allow non-English tracks)
+var ENGLISH_AUDIO_ONLY = true;
+
+var BANNED_AUDIO_TOKENS = {
+  hindi: 1, hin: 1, japanese: 1, jap: 1, japan: 1, ja: 1, jpn: 1,
+  tamil: 1, telugu: 1, malayalam: 1, kannada: 1, bengali: 1, marathi: 1, punjabi: 1,
+  spanish: 1, latino: 1, french: 1, german: 1, italian: 1, portuguese: 1,
+  korean: 1, chinese: 1, mandarin: 1, cantonese: 1, thai: 1, turkish: 1,
+  russian: 1, arabic: 1
+};
+var BANNED_AUDIO_PHRASES = [" hindi dub ", " hindi dubbed "];
+var ENGLISH_AUDIO_TOKENS = { en: 1, eng: 1, english: 1 };
+var ENGLISH_AUDIO_PHRASES = [" eng dub ", " english dub ", " english audio "];
+
+function classifyEnglishGuardStream(s) {
+  var fields = [
+    s && s.lang,
+    s && s.language,
+    s && s.name,
+    s && s.title,
+    s && s.description,
+    s && s.filename,
+    s && s.quality,
+    s && s.source
+  ];
+  var padded = " ";
+  var hasEnglish = false;
+  for (var f = 0; f < fields.length; f++) {
+    var raw = String(fields[f] || "").toLowerCase();
+    if (!raw) continue;
+    var tok = "";
+    for (var i = 0; i <= raw.length; i++) {
+      var code = i < raw.length ? raw.charCodeAt(i) : 32;
+      var isAlphaNum = (code >= 97 && code <= 122) || (code >= 48 && code <= 57);
+      if (isAlphaNum) {
+        tok += raw.charAt(i);
+      } else if (tok) {
+        if (BANNED_AUDIO_TOKENS[tok]) return "banned";
+        if (ENGLISH_AUDIO_TOKENS[tok]) hasEnglish = true;
+        padded += tok + " ";
+        tok = "";
+      }
+    }
+  }
+  for (var bp = 0; bp < BANNED_AUDIO_PHRASES.length; bp++) {
+    if (padded.indexOf(BANNED_AUDIO_PHRASES[bp]) !== -1) return "banned";
+  }
+  if (hasEnglish) return "english";
+  for (var ep = 0; ep < ENGLISH_AUDIO_PHRASES.length; ep++) {
+    if (padded.indexOf(ENGLISH_AUDIO_PHRASES[ep]) !== -1) return "english";
+  }
+  return "unknown";
+}
+
+// Pure ES5 O(n) fail-safe English-only filter (zero regex backtracking, zero HTTP calls)
+function applyEnglishAudioGuard(list) {
+  if (!ENGLISH_AUDIO_ONLY || !list || !list.length) return list || [];
+  try {
+    var englishList = [];
+    var unknownList = [];
+    for (var i = 0; i < list.length; i++) {
+      var s = list[i];
+      var cls = classifyEnglishGuardStream(s);
+      if (cls === "english") englishList.push(s);
+      else if (cls === "unknown") unknownList.push(s);
+    }
+    return englishList.length ? englishList : unknownList;
+  } catch (e) {
+    return list;
+  }
+}
+
 // Placeholder HLS guard
 var PLACEHOLDER_MAX_SEGMENTS = 24;
 var PLACEHOLDER_MAX_SECONDS = 180;
@@ -767,7 +839,8 @@ function tryMovysxFallback(idStr, tmdbIdNum, isTv, se, ep) {
 // ── Output Formatter (ASCII rank prefix keeps #1 at TOP under NuvioMobile UTF-16 sort) ──
 
 function formatStreams(list) {
-  return list.slice(0, MAX_RESULTS).map(function (s, idx) {
+  var guarded = applyEnglishAudioGuard(list);
+  return guarded.slice(0, MAX_RESULTS).map(function (s, idx) {
     var rank = idx + 1;
     var qLabel = s.height >= 2160 ? "4K" : s.height + "p";
     var bolt = idx === 0 ? "⚡ " : "";
@@ -809,4 +882,8 @@ function getStreams(tmdbId, mediaType, season, episode) {
   });
 }
 
-module.exports = { getStreams };
+module.exports = {
+  getStreams: getStreams,
+  formatStreams: formatStreams,
+  applyEnglishAudioGuard: applyEnglishAudioGuard
+};

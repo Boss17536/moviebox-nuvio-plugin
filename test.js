@@ -201,6 +201,61 @@ function mockJson(obj, status = 200) {
     console.log(`  PASS Step 3 total-miss budget (miami->seattle): calls=${spy3.calls.length} (no 6-shard storm!)`);
   }
 
+  // Mode 4: Strict English-only audio guard (zero extra HTTP calls, ES5 token-safe)
+  console.log("\n--- MODE 4: English-Only Audio Guard Unit & Call-Count Test ---");
+  {
+    const mockMaster = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=3000000,RESOLUTION=1920x1080\nhttps://cdn.example.com/1080.m3u8\n";
+    const spy4 = makeSpyFetch(async (url) => {
+      if (url.includes("vidrock.net/api/")) {
+        return mockJson({
+          Astra: { url: "https://cdn.example.com/master.m3u8", language: "English" },
+          Lyra: { url: "https://cdn.example.com/lyra_hi.m3u8", language: "Hindi" }
+        });
+      }
+      if (url.includes("master.m3u8")) {
+        return { ok: true, status: 200, text: async () => mockMaster, json: async () => ({}) };
+      }
+      throw new Error("unexpected url: " + url);
+    });
+    const p4 = loadInStrictSandbox(true, spy4.fn);
+    const out4 = await p4.getStreams("12345", "movie", null, null);
+    assertMobileSortTop(out4, "Mode4-EnglishGuard");
+    if (spy4.calls.length !== 2) {
+      throw new Error(`English guard added HTTP calls! expected=2 got=${spy4.calls.length}`);
+    }
+    if (out4.length !== 1 || out4[0].language !== "English") {
+      throw new Error(`Expected only English stream, got: ${JSON.stringify(out4)}`);
+    }
+
+    // Direct formatStreams assertions: Hindi, Japanese, Hindi+English dropped; word-boundary safe; unknown fallback
+    const direct = p4.formatStreams([
+      { source: "VidRock Astra", url: "https://cdn.example.com/hi.m3u8", fmt: "HLS", isMp4: false, height: 1080, lang: "Hindi", speedTag: "HLS • 10ms", headers: {} },
+      { source: "VidRock Astra", url: "https://cdn.example.com/ja.m3u8", fmt: "HLS", isMp4: false, height: 1080, lang: "Japanese", speedTag: "HLS • 10ms", headers: {} },
+      { source: "VidRock Astra", url: "https://cdn.example.com/dual.m3u8", fmt: "HLS", isMp4: false, height: 1080, lang: "English", filename: "Movie.Hindi.English.m3u8", speedTag: "HLS • 10ms", headers: {} },
+      { source: "VidRock Astra", url: "https://cdn.example.com/unk.m3u8", fmt: "HLS", isMp4: false, height: 720, lang: "Unknown", speedTag: "HLS • 10ms", headers: {} },
+      { source: "VidRock Astra", url: "https://cdn.example.com/en.m3u8", fmt: "HLS", isMp4: false, height: 1080, lang: "English", filename: "The.Shining.Space.1080p.m3u8", speedTag: "HLS • 10ms", headers: {} }
+    ]);
+    assertMobileSortTop(direct, "Mode4-Direct");
+    if (direct.length !== 1 || direct[0].url !== "https://cdn.example.com/en.m3u8") {
+      throw new Error(`Direct English guard failed: ${JSON.stringify(direct)}`);
+    }
+    const unkOnly = p4.formatStreams([
+      { source: "Vidora", url: "https://cdn.example.com/hi2.m3u8", fmt: "HLS", isMp4: false, height: 1080, lang: "Hindi", speedTag: "HLS • 10ms", headers: {} },
+      { source: "Vidora", url: "https://cdn.example.com/u2.m3u8", fmt: "HLS", isMp4: false, height: 720, lang: "Unknown", speedTag: "HLS • 10ms", headers: {} }
+    ]);
+    if (unkOnly.length !== 1 || unkOnly[0].url !== "https://cdn.example.com/u2.m3u8") {
+      throw new Error(`Unknown fallback failed: ${JSON.stringify(unkOnly)}`);
+    }
+    const allBanned = p4.formatStreams([
+      { source: "Vidora", url: "https://cdn.example.com/hi3.m3u8", fmt: "HLS", isMp4: false, height: 1080, lang: "Hindi Dubbed", speedTag: "HLS • 10ms", headers: {} },
+      { source: "Vidora", url: "https://cdn.example.com/ja3.m3u8", fmt: "HLS", isMp4: false, height: 1080, lang: "jap", speedTag: "HLS • 10ms", headers: {} }
+    ]);
+    if (allBanned.length !== 0) {
+      throw new Error(`Expected empty on all-banned, got ${allBanned.length}`);
+    }
+    console.log(`  PASS Mode 4 (English-only guard): HTTP calls=${spy4.calls.length} (unchanged), Hindi/Japanese/dual dropped, "The Shining Space" kept, unknown fallback OK`);
+  }
+
   console.log(`\nSummary: failures=${failures}, vidrock_ts_verified=${checkedTs}`);
   if (failures > 0 || checkedTs === 0) process.exit(1);
 })();
