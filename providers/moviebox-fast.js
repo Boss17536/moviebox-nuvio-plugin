@@ -236,6 +236,14 @@ function normalizeLang(raw, strictUnknown) {
   return strictUnknown ? "Unknown" : s;
 }
 
+function isSpanishLatino(raw) {
+  var s = String(raw || "").toLowerCase().replace(/[_]/g, "-");
+  if (!s) return false;
+  if (/latino|latam|es-419|spanish-latin-america|latin american spanish/.test(s)) return true;
+  if (/\bes-(mx|ar|bo|br|cl|co|cr|cu|do|ec|sv|gt|hn|ni|pa|py|pe|pr|uy|ve)\b/.test(s)) return true;
+  return false;
+}
+
 function isRegionalOnly(lang) {
   var l = String(lang || "").toLowerCase();
   return l === "hindi" || l === "tamil" || l === "telugu";
@@ -480,8 +488,12 @@ function tryVidrock(idStr, isTv, se, ep) {
       } catch (e) {}
     }
 
-    var astraLang = astraEnt ? normalizeLang(astraEnt.language || "English") : "English";
-    var lyraLang = lyraEnt ? normalizeLang(lyraEnt.language || "English") : "English";
+    var astraRawLang = astraEnt ? (astraEnt.language || "") : "";
+    var lyraRawLang = lyraEnt ? (lyraEnt.language || "") : "";
+    var astraLang = "Español latino";
+    var lyraLang = "Español latino";
+    if (!isSpanishLatino(astraRawLang)) astraUrl = "";
+    if (!isSpanishLatino(lyraRawLang)) lyraUrl = "";
 
     function verifyLyraOnly() {
       if (!lyraUrl) return Promise.resolve([]);
@@ -637,6 +649,7 @@ function tryVidoraPrism(idStr, isTv, se, ep) {
       var isMp4 = kind === "mp4" || (kind !== "hls" && kind !== "m3u8" && low.indexOf(".mp4") !== -1);
       var headers = { "User-Agent": UA };
       if (isHlsLolHost(u)) headers["Referer"] = VIDORA_SITE + "/";
+      if (!isSpanishLatino(tr.lang || tr.language || "")) continue;
       var item = {
         source: "Vidora",
         url: u,
@@ -655,16 +668,13 @@ function tryVidoraPrism(idStr, isTv, se, ep) {
     if (mp4s.length) {
       var hasGlobal = mp4s.some(function (s) { return !isRegionalOnly(s.lang); });
       if (hasGlobal) mp4s = mp4s.filter(function (s) { return !isRegionalOnly(s.lang); });
-      mp4s.sort(function (a, b) { return rankFallbackStream(b) - rankFallbackStream(a); });
       return dedupAndCap(mp4s);
     }
 
     if (!hls.length) return [];
     var hasGlobalHls = hls.some(function (s) { return !isRegionalOnly(s.lang); });
     if (hasGlobalHls) hls = hls.filter(function (s) { return !isRegionalOnly(s.lang); });
-    hls.sort(function (a, b) { return rankFallbackStream(b) - rankFallbackStream(a); });
-
-    // Verify at most the top 1 HLS playlist (avoid fan-out)
+    // Verify the first HLS candidate in the provider's original order.
     var top = hls[0];
     return withTimeout(
       fetch(top.url, {
@@ -710,6 +720,7 @@ function fetchMovyShard(shard, qs, seed, tmdbIdNum) {
       if (!u || !isSafeHttpsUrl(u)) continue;
       var qStr = String((src && src.quality) || "auto");
       var langStr = String((src && (src.lang || src.language)) || "");
+      if (!isSpanishLatino(langStr)) continue;
       var isMp4 = u.toLowerCase().indexOf(".mp4") !== -1;
       out.push({
         source: "MovySX",
@@ -717,7 +728,7 @@ function fetchMovyShard(shard, qs, seed, tmdbIdNum) {
         fmt: isMp4 ? "MP4" : "HLS",
         isMp4: isMp4,
         height: parseHeight(qStr, u),
-        lang: normalizeLang(qStr + " " + langStr, true),
+        lang: "Español latino",
         speedTag: (isMp4 ? "MP4" : "HLS") + " • " + ms + "ms",
         headers: {
           "User-Agent": UA,
@@ -726,9 +737,6 @@ function fetchMovyShard(shard, qs, seed, tmdbIdNum) {
         }
       });
     }
-    var hasGlobal = out.some(function (s) { return !isRegionalOnly(s.lang); });
-    if (hasGlobal) out = out.filter(function (s) { return !isRegionalOnly(s.lang); });
-    out.sort(function (a, b) { return rankFallbackStream(b) - rankFallbackStream(a); });
     return dedupAndCap(out);
   }).catch(function () { return []; });
 }
@@ -794,15 +802,33 @@ function getStreams(tmdbId, mediaType, season, episode) {
   var se = season != null ? Number(season) : 1;
   var ep = episode != null ? Number(episode) : 1;
 
-  // Strict low-hop waterfall: Step 1 -> Step 2 (miss only) -> Step 3 (miss only)
-  return tryVidrock(idStr, isTv, se, ep).then(function (vr) {
-    if (vr && vr.length) return formatStreams(vr);
-    return tryVidoraPrism(idStr, isTv, se, ep).then(function (vd) {
-      if (vd && vd.length) return formatStreams(vd);
-      return tryMovysxFallback(idStr, tmdbIdNum, isTv, se, ep).then(function (mv) {
-        return mv && mv.length ? formatStreams(mv) : [];
+  function firstNonEmpty(tasks) {
+    return new Promise(function (resolve) {
+      var pending = tasks.length;
+      var settled = false;
+      tasks.forEach(function (task) {
+        Promise.resolve().then(task).then(function (list) {
+          if (!settled && list && list.length) {
+            settled = true;
+            resolve(list);
+            return;
+          }
+          pending--;
+          if (!settled && pending === 0) resolve([]);
+        }).catch(function () {
+          pending--;
+          if (!settled && pending === 0) resolve([]);
+        });
       });
     });
+  }
+
+  return firstNonEmpty([
+    function () { return tryVidrock(idStr, isTv, se, ep); },
+    function () { return tryVidoraPrism(idStr, isTv, se, ep); },
+    function () { return tryMovysxFallback(idStr, tmdbIdNum, isTv, se, ep); }
+  ]).then(function (list) {
+    return formatStreams(list);
   }).catch(function (err) {
     console.error("[MovieBoxFast] Error:", err && err.message ? err.message : String(err));
     return [];
