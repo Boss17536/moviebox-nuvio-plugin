@@ -237,10 +237,14 @@ function normalizeLang(raw, strictUnknown) {
 }
 
 function isSpanishLatino(raw) {
-  var s = String(raw || "").toLowerCase().replace(/[_]/g, "-");
+  var s = String(raw || "").toLowerCase().replace(/[_]/g, "-").trim();
   if (!s) return false;
-  if (/latino|latam|es-419|spanish-latin-america|latin american spanish/.test(s)) return true;
+  // Rechazar solo identificadores explícitos de español de España.
+  if (/es-es|spanish \(spain\)|spanish-spain|castilian|españa|spain|european spanish/.test(s)) return false;
+  if (/latino|latam|es-419|spanish-latin-america|latin american spanish|español latino|espanol latino/.test(s)) return true;
   if (/\bes-(mx|ar|bo|br|cl|co|cr|cu|do|ec|sv|gt|hn|ni|pa|py|pe|pr|uy|ve)\b/.test(s)) return true;
+  // "Spanish" o "Español" sin región se acepta para no descartar fuentes válidas.
+  if (/\b(spanish|español|espanol|es)\b/.test(s)) return true;
   return false;
 }
 
@@ -488,8 +492,8 @@ function tryVidrock(idStr, isTv, se, ep) {
       } catch (e) {}
     }
 
-    var astraRawLang = astraEnt ? (astraEnt.language || "") : "";
-    var lyraRawLang = lyraEnt ? (lyraEnt.language || "") : "";
+    var astraRawLang = astraEnt ? (astraEnt.language || astraEnt.lang || astraEnt.audioLanguage || "") : "";
+    var lyraRawLang = lyraEnt ? (lyraEnt.language || lyraEnt.lang || lyraEnt.audioLanguage || "") : "";
     var astraLang = "Español latino";
     var lyraLang = "Español latino";
     if (!isSpanishLatino(astraRawLang)) astraUrl = "";
@@ -622,7 +626,7 @@ function tryVidoraPrism(idStr, isTv, se, ep) {
       var isMp4 = kind === "mp4" || (kind !== "hls" && kind !== "m3u8" && low.indexOf(".mp4") !== -1);
       var headers = { "User-Agent": UA };
       if (isHlsLolHost(u)) headers["Referer"] = VIDORA_SITE + "/";
-      if (!isSpanishLatino(tr.lang || tr.language || "")) continue;
+      if (!isSpanishLatino(tr.lang || tr.language || tr.audioLanguage || tr.audio || "")) continue;
       var item = {
         source: "Vidora",
         url: u,
@@ -692,7 +696,7 @@ function fetchMovyShard(shard, qs, seed, tmdbIdNum) {
       var u = String((src && (src.url || src.file)) || "").trim();
       if (!u || !isSafeHttpsUrl(u)) continue;
       var qStr = String((src && src.quality) || "auto");
-      var langStr = String((src && (src.lang || src.language)) || "");
+      var langStr = String((src && (src.lang || src.language || src.audioLanguage || src.audio)) || "");
       if (!isSpanishLatino(langStr)) continue;
       var isMp4 = u.toLowerCase().indexOf(".mp4") !== -1;
       out.push({
