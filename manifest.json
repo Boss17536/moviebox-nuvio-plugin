@@ -5,7 +5,7 @@
     {
       "id": "moviebox-fast",
       "name": "MovieBox Fast",
-      "description": "Spanish Latino-only plugin. Accepts the first provider returning a valid Latino Spanish stream.",
+      "description": "Spanish-language plugin. Accepts the first provider returning a valid Spanish stream, excluding explicitly Spain-only labels.",
       "version": "1.5.0",
       "author": "Boss17536",
       "supportedTypes": ["movie", "tv"],
