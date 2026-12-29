@@ -1,6 +1,6 @@
-# MovieBox Fast — Unified Nuvio Plugin (English-First)
+# MovieBox Fast — Nuvio Plugin (Español latino)
 
-Version **1.4.0** — Zero-server, **one-link**, **single-section** local plugin for **Nuvio** (`NuvioMobile`, `NuvioTV`, `NuvioTVSmart` webOS 5+/Tizen 5.5+, and `NuvioDesktop`).
+Version **1.4.0** — Complemento local de Nuvio, sin servidor y de una sola sección for **Nuvio** (`NuvioMobile`, `NuvioTV`, `NuvioTVSmart` webOS 5+/Tizen 5.5+, and `NuvioDesktop`).
 Runs directly on your device using your own residential IP — no terminal, no PC server, no cloud hosting limits, **$0 forever**.
 
 > **⚠️ Beta Notice**
@@ -30,10 +30,10 @@ Runs directly on your device using your own residential IP — no terminal, no P
 - **Multi-quality extraction in 0 extra HTTP calls:** Parses every distinct resolution tier (`1080p` / `720p` / `480p` / `360p`) straight from `VidRock Astra`'s `<1 KB` master playlist and slots `VidRock Lyra` as a separate CDN backup — **3–4 playable streams in 2 total HTTP calls**.
 - **5.6× faster AES-256-CTR:** Precomputed S-box and key schedule constants + loop-free `MixColumns` (zero runtime key expansion on cold QuickJS / TV CPUs).
 - **Universal ES5 + Promise chains:** Compatible with `NuvioMobile` QuickJS, `NuvioTV` timerless QuickJS, `NuvioTVSmart` (LG webOS 5+/6+, Samsung Tizen 5.5 Node 4.4.3 / 6+), and `NuvioDesktop`.
-- **Lean 2-hop waterfall:**
-  1. **Step 1 — VidRock (`Astra` + `Lyra` only; `Nova` skipped):** 1 API call + 1 `<1 KB` `Astra` master `#EXTM3U` check → emits all Astra quality variants + `Lyra` backup immediately.
-  2. **Step 2 (miss only) — Vidora Prism JSON:** 1 JSON call, prefers direct `MP4` (0 extra verifies; verifies max 1 HLS only if no MP4).
-  3. **Step 3 (miss only) — MovySX (`miami` → `seattle`):** 1 `/seed` call + `miami` only (`seattle` only if empty).
+- **Búsqueda paralela por primera fuente válida:**
+  1. VidRock se consulta junto con los otros proveedores y solo se acepta si informa explícitamente audio latino.
+  2. Vidora se acepta únicamente si la pista indica español latino.
+  3. MovySX se acepta únicamente si la pista indica español latino.
 - **NuvioMobile UTF-16 sort fix:** Labels start with ascending ASCII rank (`"1. ⚡ MovieBox Fast • 1080p"`, `"2. MovieBox Fast • 720p"`) so `#1` always renders at the **top** under `StreamFetchSupport.kt`'s UTF-16 sort.
 
 ## Intentionally Skipped
@@ -53,3 +53,8 @@ Measures exact HTTP `fetch()` call count + serial-sum latency per title, asserts
 ## Disclaimer
 
 For educational and personal use only. Users are responsible for how they configure and use third-party sources in their jurisdiction.
+
+
+## Filtro de idioma y selección
+
+El complemento descarta pistas sin identificación explícita de español latino. Acepta etiquetas como `Latino`, `Latam`, `es-419` y códigos regionales latinoamericanos. No acepta etiquetas genéricas `Spanish` ni `es-ES`, porque no permiten confirmar que el audio sea latino. VidRock, Vidora y MovySX se consultan en paralelo. Se devuelve el primer proveedor que entregue una fuente válida. Dentro de Vidora y MovySX se conserva el orden original de las pistas, sin priorizar calidad ni servidor.
