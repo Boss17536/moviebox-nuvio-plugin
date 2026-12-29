@@ -1,12 +1,12 @@
 {
   "name": "MovieBox Fast",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "scrapers": [
     {
       "id": "moviebox-fast",
       "name": "MovieBox Fast",
       "description": "Spanish Latino-only plugin. Accepts the first provider returning a valid Latino Spanish stream.",
-      "version": "1.4.0",
+      "version": "1.5.0",
       "author": "Boss17536",
       "supportedTypes": ["movie", "tv"],
       "filename": "providers/moviebox-fast.js",
