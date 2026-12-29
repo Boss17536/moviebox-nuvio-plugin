@@ -4,26 +4,22 @@ Versión 1.5.0. Complemento local de una sola sección para Nuvio.
 
 ## Instalación
 
-En Nuvio, abre Ajustes y luego Plugins o Local Scrapers. Añade el manifiesto de tu fork usando esta dirección.
+Añade este manifiesto en la sección de plugins o scrapers locales de Nuvio.
 
 ```text
 https://raw.githubusercontent.com/Opsrodriguez/ESmoviebox-nuvio-plugin/spanish-latino-first-valid/manifest.json
 ```
 
-Cuando los cambios estén integrados en `main`, puedes sustituir `spanish-latino-first-valid` por `main`.
-
 ## Filtro de idioma
 
-El complemento solo acepta pistas identificadas explícitamente como español latino. Reconoce etiquetas como `Latino`, `Latam`, `es-419` y códigos regionales latinoamericanos.
-
-No acepta etiquetas genéricas como `Spanish` ni etiquetas de España como `es-ES`, porque no permiten confirmar que el audio sea latino.
+Acepta pistas identificadas como español latinoamericano y pistas identificadas genéricamente como Spanish o Español. Rechaza las que indiquen expresamente español de España, como `es-ES`, Spain o Castilian. Si el proveedor no informa el idioma, la pista se descarta para evitar devolver audio de otro idioma.
 
 ## Selección de fuentes
 
-VidRock, Vidora y MovySX se consultan en paralelo. Astra y Lyra, así como los shards de MovySX, también se verifican en paralelo. Se devuelven los resultados del primer proveedor que entregue una fuente válida.
+VidRock, Vidora y MovySX se consultan en paralelo. Astra y Lyra, así como los servidores de MovySX, también se verifican en paralelo. Se devuelve el primer proveedor que entregue una fuente válida.
 
-No se prioriza un proveedor ni se ordenan los resultados por calidad. Dentro de cada respuesta se conserva el orden de origen cuando es posible.
+No se prioriza un proveedor ni se ordenan los resultados por calidad.
 
 ## Pruebas
 
-El proyecto incluye `test.js`. Ejecuta `node test.js` en un entorno con Node.js y acceso a Internet para realizar las pruebas disponibles. Las pruebas en vivo dependen de que los proveedores externos estén funcionando.
+El proyecto incluye `test.js`. Ejecuta `node test.js` en un entorno con Node.js y acceso a Internet. Las pruebas en vivo dependen de los proveedores externos.
