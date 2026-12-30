@@ -9,11 +9,34 @@ const path = require("path");
 const vm = require("vm");
 
 const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, "manifest.json"), "utf8"));
-if (!Array.isArray(manifest.scrapers) || manifest.scrapers.length !== 1) {
-  throw new Error(`Expected exactly 1 unified scraper, got ${manifest.scrapers && manifest.scrapers.length}`);
+if (!Array.isArray(manifest.scrapers)) {
+  throw new Error("Manifest scrapers must be an array");
 }
-const scraper = manifest.scrapers[0];
+const requiredIds = ["moviebox-fast", "sololatino"];
+for (const id of requiredIds) {
+  if (!manifest.scrapers.some((item) => item.id === id)) {
+    throw new Error(`Missing required scraper: ${id}`);
+  }
+}
+const scraper = manifest.scrapers.find((item) => item.id === "moviebox-fast");
 const code = fs.readFileSync(path.join(__dirname, scraper.filename), "utf8");
+const soloScraper = manifest.scrapers.find((item) => item.id === "sololatino");
+const soloCode = fs.readFileSync(path.join(__dirname, soloScraper.filename), "utf8");
+
+function loadSoloLatinoSmokeTest() {
+  const mod = { exports: {} };
+  const globals = {
+    module: mod,
+    exports: mod.exports,
+    fetch: async () => { throw new Error("Unexpected fetch in missing-key smoke test"); },
+    console: globalThis.console,
+    Promise, RegExp, Array, Object, String, Number, Math, JSON, Error, Date,
+    encodeURIComponent, decodeURIComponent, parseInt, parseFloat, isNaN
+  };
+  const ctx = vm.createContext(globals);
+  vm.runInContext(soloCode, ctx, { filename: soloScraper.filename });
+  return mod.exports;
+}
 
 function makeSpyFetch(impl) {
   const calls = [];
@@ -115,7 +138,17 @@ function mockJson(obj, status = 200) {
 }
 
 (async () => {
-  console.log(`Loaded: ${manifest.name} v${manifest.version} | ${manifest.scrapers.length} unified scraper (${scraper.filename}, ${(code.length / 1024).toFixed(1)} KB)\n`);
+  console.log(`Loaded: ${manifest.name} v${manifest.version} | ${manifest.scrapers.length} scrapers\n`);
+  const soloPlugin = loadSoloLatinoSmokeTest();
+  if (!soloPlugin || typeof soloPlugin.getStreams !== "function") {
+    throw new Error("SoloLatino must export getStreams()");
+  }
+  const noKeyResult = await soloPlugin.getStreams("27205", "movie", null, null);
+  if (!Array.isArray(noKeyResult) || noKeyResult.length !== 0) {
+    throw new Error("SoloLatino missing-key smoke test did not fail safely");
+  }
+  console.log("PASS SoloLatino module loads and missing TMDB key returns an empty stream list safely");
+
   let failures = 0;
   let checkedTs = 0;
 
