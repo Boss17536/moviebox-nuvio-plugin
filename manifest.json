@@ -1,19 +1,44 @@
 {
-  "name": "SoloLatino",
-  "version": "1.0.0",
+  "name": "ES MovieBox + SoloLatino",
+  "version": "1.1.0",
+  "description": "Proveedores de streams en español para Nuvio. Ambos devuelven únicamente enlaces de reproducción, sin metadatos.",
+  "author": "Opsrodriguez",
   "scrapers": [
+    {
+      "id": "moviebox-fast",
+      "name": "MovieBox Fast",
+      "description": "Proveedor MovieBox con filtrado de audio en español y selección del primer proveedor interno que entregue streams válidos.",
+      "version": "1.5.0",
+      "author": "Opsrodriguez",
+      "supportedTypes": [
+        "movie",
+        "tv"
+      ],
+      "filename": "providers/moviebox-fast.js",
+      "enabled": true,
+      "contentLanguage": [
+        "es"
+      ]
+    },
     {
       "id": "sololatino",
       "name": "SoloLatino",
-      "description": "Proveedor en español latino. Devuelve únicamente enlaces HLS directos verificados.",
+      "description": "Proveedor adicional de SoloLatino.net. Devuelve únicamente streams HLS directos verificados en español latino.",
       "version": "1.0.0",
       "author": "Opsrodriguez",
-      "supportedTypes": ["movie", "tv"],
+      "supportedTypes": [
+        "movie",
+        "tv"
+      ],
       "filename": "providers/sololatino.js",
       "enabled": true,
-      "formats": ["m3u8"],
+      "formats": [
+        "m3u8"
+      ],
       "logo": "https://www.google.com/s2/favicons?domain=sololatino.net&sz=128",
-      "contentLanguage": ["es"]
+      "contentLanguage": [
+        "es"
+      ]
     }
   ]
 }
