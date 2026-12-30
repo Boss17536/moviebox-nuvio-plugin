@@ -1,20 +1,26 @@
-# SoloLatino para Nuvio
+# ES MovieBox + SoloLatino para Nuvio
 
-Proveedor experimental de SoloLatino.net para Nuvio.
+Repositorio de proveedores de streams para Nuvio. Los dos scrapers entregan únicamente enlaces de reproducción y no generan metadatos.
 
 ## Instalación
 
-Añade este manifiesto en Nuvio.
+En Nuvio, abre **Ajustes → Content & Discovery → Plugins** y agrega este manifiesto:
 
-`https://raw.githubusercontent.com/Opsrodriguez/ESmoviebox-nuvio-plugin/spanish-latino-first-valid/manifest.json`
+`https://raw.githubusercontent.com/Opsrodriguez/ESmoviebox-nuvio-plugin/integration-sololatino/manifest.json`
 
-## Alcance
+Después actualiza el repositorio y habilita los proveedores.
 
-- SoloLatino es el único proveedor de catálogo.
-- Se intentan servidores compatibles con extracción directa HLS.
-- Se excluye VOE y cualquier enlace que no pueda verificarse como playlist HLS.
-- No se abre el navegador ni una página externa para reproducir.
+## Proveedores
 
-## Estado
+- **MovieBox Fast**. Usa VidRock, Vidora y MovySX como fuentes internas. Devuelve el primer conjunto de streams válidos.
+- **SoloLatino**. Busca en SoloLatino.net, selecciona los reproductores en español latino y devuelve únicamente enlaces HLS que puede verificar.
 
-Implementación experimental. La compatibilidad del flujo de cookies, Anubis, los hosters y el formato de stream debe validarse en Nuvio Desktop. Si no se obtiene un HLS directo verificable, el proveedor devuelve cero streams.
+## Limitaciones conocidas
+
+- SoloLatino actualmente solo puede resolver los hostings para los que existe un extractor HLS compatible. No todos los servidores publicados por la web están soportados.
+- La validación de un enlace HLS no garantiza que el servidor permanezca disponible durante la reproducción.
+- MovieBox acepta algunas etiquetas genéricas de idioma español, por lo que su filtro no distingue de forma infalible el español latino del español de España.
+
+## Pruebas
+
+Ejecuta `node test.js` para las pruebas del proveedor MovieBox y el smoke test de carga de SoloLatino. Las pruebas en vivo dependen de la disponibilidad de los servicios externos.
