@@ -1,13 +1,13 @@
 {
   "id": "moviebox-fast",
   "name": "MovieBox Fast",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "scrapers": [
     {
       "id": "moviebox-fast",
       "name": "MovieBox Fast",
-      "description": "Ultra-fast 2-hop English-first plugin (VidRock Astra multi-quality 1080p/720p/360p + Lyra backup in 2 HTTP calls, precomputed AES-256-CTR, ES5 universal for Android/TV/webOS/Tizen/Desktop)",
-      "version": "1.4.1",
+      "description": "Ultra-fast 2-hop resolution-first plugin (VidRock Astra + Lyra HLS, non-English audio keyword filter, dead fallbacks removed, ES5 universal)",
+      "version": "1.4.2",
       "author": "Boss17536",
       "supportedTypes": ["movie", "tv"],
       "filename": "providers/moviebox-fast.js",

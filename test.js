@@ -160,49 +160,23 @@ function mockJson(obj, status = 200) {
     console.log(`=== [no-timers] ${t.label} => ${streams.length} streams | calls=${spy.calls.length} | wall=${wallMs}ms | serialSum=${serialMs}ms | #1: ${streams[0].name} ===`);
   }
 
-  // Mode 3: Unit-test Step 2 (Vidora MP4 fallback, 2 calls total) & Step 3 (MovySX miami->seattle fallback)
-  console.log("\n--- MODE 3: Fallback Path Unit Tests (Step 2 Vidora + Step 3 MovySX) ---");
-  {
-    const spy2 = makeSpyFetch(async (url) => {
-      if (url.includes("vidrock.net")) return mockJson({});
-      if (url.includes("stream.hls.lol/mbox")) {
-        return mockJson({
-          tracks: [
-            { kind: "mp4", quality: "1080p", lang: "English", url: "https://cdn.example.com/v1080.mp4" },
-            { kind: "mp4", quality: "720p", lang: "English", url: "https://cdn.example.com/v720.mp4" }
-          ]
-        });
-      }
-      throw new Error("unexpected url: " + url);
-    });
-    const p2 = loadInStrictSandbox(true, spy2.fn);
-    const s2 = await p2.getStreams("99999", "movie", null, null);
-    assertMobileSortTop(s2, "Step2-Vidora");
-    if (spy2.calls.length !== 2 || s2.length !== 2 || s2[0].type !== "mp4") {
-      throw new Error(`Step 2 failed: calls=${spy2.calls.length}, len=${s2.length}`);
-    }
-    console.log(`  PASS Step 2 (Vidora Prism MP4): calls=${spy2.calls.length}, #1="${s2[0].name}" (${s2[0].size})`);
-  }
+  // Mode 3: Dead fallbacks disabled (Vidora & MovySX skipped on VidRock miss -> 1 HTTP call max)
+  console.log("\n--- MODE 3: Dead Fallbacks Disabled Unit Test ---");
   {
     const spy3 = makeSpyFetch(async (url) => {
       if (url.includes("vidrock.net")) return mockJson({});
-      if (url.includes("stream.hls.lol/mbox")) return mockJson({ error: "no_source" });
-      if (url.includes("/seed?")) return mockJson({ seed: "abc123" });
-      if (url.includes("/miami/sources")) return { ok: false, status: 500, text: async () => "" };
-      if (url.includes("/seattle/sources")) return { ok: false, status: 404, text: async () => "" };
-      throw new Error("unexpected url: " + url);
+      throw new Error("unexpected dead fallback call: " + url);
     });
     const p3 = loadInStrictSandbox(true, spy3.fn);
     const s3 = await p3.getStreams("99999", "movie", null, null);
-    // Exact waterfall budget: 1 (VidRock) + 1 (Vidora) + 1 (seed) + 1 (miami) + 1 (seattle) = 5 calls max on total miss!
-    if (spy3.calls.length !== 5 || s3.length !== 0) {
-      throw new Error(`Step 3 miss budget failed: calls=${spy3.calls.length}, len=${s3.length}`);
+    if (spy3.calls.length !== 1 || s3.length !== 0) {
+      throw new Error(`Dead fallback guard failed: calls=${spy3.calls.length}, len=${s3.length}`);
     }
-    console.log(`  PASS Step 3 total-miss budget (miami->seattle): calls=${spy3.calls.length} (no 6-shard storm!)`);
+    console.log(`  PASS Mode 3 (dead Vidora/MovySX skipped): calls=${spy3.calls.length}, streams=0`);
   }
 
-  // Mode 4: Strict English-only audio guard (zero extra HTTP calls, ES5 token-safe)
-  console.log("\n--- MODE 4: English-Only Audio Guard Unit & Call-Count Test ---");
+  // Mode 4: Non-English keyword audio guard + resolution-first sort (zero extra HTTP calls, ES5 token-safe)
+  console.log("\n--- MODE 4: Non-English Keyword Guard & Resolution-First Unit Test ---");
   {
     const mockMaster = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=3000000,RESOLUTION=1920x1080\nhttps://cdn.example.com/1080.m3u8\n";
     const spy4 = makeSpyFetch(async (url) => {
@@ -221,39 +195,35 @@ function mockJson(obj, status = 200) {
     const out4 = await p4.getStreams("12345", "movie", null, null);
     assertMobileSortTop(out4, "Mode4-EnglishGuard");
     if (spy4.calls.length !== 2) {
-      throw new Error(`English guard added HTTP calls! expected=2 got=${spy4.calls.length}`);
+      throw new Error(`Audio guard added HTTP calls! expected=2 got=${spy4.calls.length}`);
     }
     if (out4.length !== 1 || out4[0].language !== "English") {
       throw new Error(`Expected only English stream, got: ${JSON.stringify(out4)}`);
     }
 
-    // Direct formatStreams assertions: Hindi, Japanese, Hindi+English dropped; word-boundary safe; unknown fallback
+    // Direct formatStreams assertions: pure Hindi/Tamil/French/German dropped;
+    // English, Unknown, Japanese, Dual Hindi+English kept; higher resolution ranked first
     const direct = p4.formatStreams([
       { source: "VidRock Astra", url: "https://cdn.example.com/hi.m3u8", fmt: "HLS", isMp4: false, height: 1080, lang: "Hindi", speedTag: "HLS • 10ms", headers: {} },
-      { source: "VidRock Astra", url: "https://cdn.example.com/ja.m3u8", fmt: "HLS", isMp4: false, height: 1080, lang: "Japanese", speedTag: "HLS • 10ms", headers: {} },
-      { source: "VidRock Astra", url: "https://cdn.example.com/dual.m3u8", fmt: "HLS", isMp4: false, height: 1080, lang: "English", filename: "Movie.Hindi.English.m3u8", speedTag: "HLS • 10ms", headers: {} },
-      { source: "VidRock Astra", url: "https://cdn.example.com/unk.m3u8", fmt: "HLS", isMp4: false, height: 720, lang: "Unknown", speedTag: "HLS • 10ms", headers: {} },
-      { source: "VidRock Astra", url: "https://cdn.example.com/en.m3u8", fmt: "HLS", isMp4: false, height: 1080, lang: "English", filename: "The.Shining.Space.1080p.m3u8", speedTag: "HLS • 10ms", headers: {} }
+      { source: "VidRock Astra", url: "https://cdn.example.com/ta.m3u8", fmt: "HLS", isMp4: false, height: 1080, lang: "Tamil", speedTag: "HLS • 10ms", headers: {} },
+      { source: "VidRock Astra", url: "https://cdn.example.com/fr.m3u8", fmt: "HLS", isMp4: false, height: 1080, lang: "French", speedTag: "HLS • 10ms", headers: {} },
+      { source: "VidRock Astra", url: "https://cdn.example.com/de.m3u8", fmt: "HLS", isMp4: false, height: 1080, lang: "German", speedTag: "HLS • 10ms", headers: {} },
+      { source: "VidRock Astra", url: "https://cdn.example.com/en720.m3u8", fmt: "HLS", isMp4: false, height: 720, lang: "English", filename: "The.Shining.Space.720p.m3u8", speedTag: "HLS • 10ms", headers: {} },
+      { source: "VidRock Astra", url: "https://cdn.example.com/unk1080.m3u8", fmt: "HLS", isMp4: false, height: 1080, lang: "Unknown", speedTag: "HLS • 10ms", headers: {} },
+      { source: "VidRock Astra", url: "https://cdn.example.com/dual2160.m3u8", fmt: "HLS", isMp4: false, height: 2160, lang: "English", filename: "Movie.Hindi.English.2160p.m3u8", speedTag: "HLS • 10ms", headers: {} }
     ]);
     assertMobileSortTop(direct, "Mode4-Direct");
-    if (direct.length !== 1 || direct[0].url !== "https://cdn.example.com/en.m3u8") {
-      throw new Error(`Direct English guard failed: ${JSON.stringify(direct)}`);
-    }
-    const unkOnly = p4.formatStreams([
-      { source: "Vidora", url: "https://cdn.example.com/hi2.m3u8", fmt: "HLS", isMp4: false, height: 1080, lang: "Hindi", speedTag: "HLS • 10ms", headers: {} },
-      { source: "Vidora", url: "https://cdn.example.com/u2.m3u8", fmt: "HLS", isMp4: false, height: 720, lang: "Unknown", speedTag: "HLS • 10ms", headers: {} }
-    ]);
-    if (unkOnly.length !== 1 || unkOnly[0].url !== "https://cdn.example.com/u2.m3u8") {
-      throw new Error(`Unknown fallback failed: ${JSON.stringify(unkOnly)}`);
+    if (direct.length !== 3 || direct[0].url !== "https://cdn.example.com/dual2160.m3u8" || direct[1].url !== "https://cdn.example.com/unk1080.m3u8" || direct[2].url !== "https://cdn.example.com/en720.m3u8") {
+      throw new Error(`Direct keyword/resolution guard failed: ${JSON.stringify(direct)}`);
     }
     const allBanned = p4.formatStreams([
-      { source: "Vidora", url: "https://cdn.example.com/hi3.m3u8", fmt: "HLS", isMp4: false, height: 1080, lang: "Hindi Dubbed", speedTag: "HLS • 10ms", headers: {} },
-      { source: "Vidora", url: "https://cdn.example.com/ja3.m3u8", fmt: "HLS", isMp4: false, height: 1080, lang: "jap", speedTag: "HLS • 10ms", headers: {} }
+      { source: "VidRock Astra", url: "https://cdn.example.com/hi3.m3u8", fmt: "HLS", isMp4: false, height: 1080, lang: "Hindi Dubbed", speedTag: "HLS • 10ms", headers: {} },
+      { source: "VidRock Astra", url: "https://cdn.example.com/es3.m3u8", fmt: "HLS", isMp4: false, height: 1080, lang: "Spanish", speedTag: "HLS • 10ms", headers: {} }
     ]);
     if (allBanned.length !== 0) {
       throw new Error(`Expected empty on all-banned, got ${allBanned.length}`);
     }
-    console.log(`  PASS Mode 4 (English-only guard): HTTP calls=${spy4.calls.length} (unchanged), Hindi/Japanese/dual dropped, "The Shining Space" kept, unknown fallback OK`);
+    console.log(`  PASS Mode 4 (keyword guard + resolution-first): HTTP calls=${spy4.calls.length}, Hindi/Tamil/French/German/Spanish dropped, 2160p > 1080p Unknown > 720p English`);
   }
 
   console.log(`\nSummary: failures=${failures}, vidrock_ts_verified=${checkedTs}`);

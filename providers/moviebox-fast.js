@@ -30,17 +30,33 @@ var VIDORA_MS = 2800;
 var MOVY_MS = 2200;
 var MAX_RESULTS = 8;
 
-// Strict English-only in-memory audio guard (set false to allow non-English tracks)
+// Disabled dead fallbacks: Vidora serves atlantic.bz block slates; MovySX times out upstream.
+var ENABLE_VIDORA = false;
+var ENABLE_MOVYSX = false;
+
+// Non-English keyword audio guard (drops explicitly tagged non-English dubs; keeps English, Original, Unknown, Dual-Audio, Japanese)
 var ENGLISH_AUDIO_ONLY = true;
 
 var BANNED_AUDIO_TOKENS = {
-  hindi: 1, hin: 1, japanese: 1, jap: 1, japan: 1, ja: 1, jpn: 1,
-  tamil: 1, telugu: 1, malayalam: 1, kannada: 1, bengali: 1, marathi: 1, punjabi: 1,
-  spanish: 1, latino: 1, french: 1, german: 1, italian: 1, portuguese: 1,
-  korean: 1, chinese: 1, mandarin: 1, cantonese: 1, thai: 1, turkish: 1,
-  russian: 1, arabic: 1
+  hindi: 1, hin: 1, tamil: 1, tam: 1, telugu: 1, tel: 1,
+  malayalam: 1, mal: 1, kannada: 1, kan: 1, bengali: 1, ben: 1,
+  punjabi: 1, pan: 1, marathi: 1, mar: 1, gujarati: 1, guj: 1, urdu: 1, urd: 1,
+  french: 1, fre: 1, fra: 1, vf: 1, vff: 1, truefrench: 1,
+  german: 1, ger: 1, deu: 1, deutsch: 1,
+  spanish: 1, spa: 1, espanol: 1, latino: 1, castellano: 1,
+  italian: 1, ita: 1, italiano: 1,
+  portuguese: 1, por: 1, dublado: 1,
+  russian: 1, rus: 1, turkish: 1, tur: 1, arabic: 1, ara: 1,
+  polish: 1, pol: 1, dutch: 1, dut: 1, nld: 1,
+  indonesian: 1, ind: 1, vietnamese: 1, vie: 1, thai: 1, tha: 1,
+  korean: 1, kor: 1, chinese: 1, chi: 1, zho: 1, mandarin: 1, cantonese: 1
 };
-var BANNED_AUDIO_PHRASES = [" hindi dub ", " hindi dubbed "];
+var BANNED_AUDIO_PHRASES = [
+  " hindi dub ", " hindi dubbed ",
+  " tamil dub ", " tamil dubbed ",
+  " telugu dub ", " telugu dubbed ",
+  " french dub ", " german dub ", " spanish dub "
+];
 var ENGLISH_AUDIO_TOKENS = { en: 1, eng: 1, english: 1 };
 var ENGLISH_AUDIO_PHRASES = [" eng dub ", " english dub ", " english audio "];
 
@@ -56,6 +72,7 @@ function classifyEnglishGuardStream(s) {
     s && s.source
   ];
   var padded = " ";
+  var hasBanned = false;
   var hasEnglish = false;
   for (var f = 0; f < fields.length; f++) {
     var raw = String(fields[f] || "").toLowerCase();
@@ -67,36 +84,34 @@ function classifyEnglishGuardStream(s) {
       if (isAlphaNum) {
         tok += raw.charAt(i);
       } else if (tok) {
-        if (BANNED_AUDIO_TOKENS[tok]) return "banned";
+        if (BANNED_AUDIO_TOKENS[tok]) hasBanned = true;
         if (ENGLISH_AUDIO_TOKENS[tok]) hasEnglish = true;
         padded += tok + " ";
         tok = "";
       }
     }
   }
-  for (var bp = 0; bp < BANNED_AUDIO_PHRASES.length; bp++) {
-    if (padded.indexOf(BANNED_AUDIO_PHRASES[bp]) !== -1) return "banned";
-  }
   if (hasEnglish) return "english";
   for (var ep = 0; ep < ENGLISH_AUDIO_PHRASES.length; ep++) {
     if (padded.indexOf(ENGLISH_AUDIO_PHRASES[ep]) !== -1) return "english";
   }
+  if (hasBanned) return "banned";
+  for (var bp = 0; bp < BANNED_AUDIO_PHRASES.length; bp++) {
+    if (padded.indexOf(BANNED_AUDIO_PHRASES[bp]) !== -1) return "banned";
+  }
   return "unknown";
 }
 
-// Pure ES5 O(n) fail-safe English-only filter (zero regex backtracking, zero HTTP calls)
+// Pure ES5 O(n) fail-safe non-English keyword filter (keeps English, Original, Unknown, Dual-Audio, Japanese)
 function applyEnglishAudioGuard(list) {
   if (!ENGLISH_AUDIO_ONLY || !list || !list.length) return list || [];
   try {
-    var englishList = [];
-    var unknownList = [];
+    var out = [];
     for (var i = 0; i < list.length; i++) {
       var s = list[i];
-      var cls = classifyEnglishGuardStream(s);
-      if (cls === "english") englishList.push(s);
-      else if (cls === "unknown") unknownList.push(s);
+      if (classifyEnglishGuardStream(s) !== "banned") out.push(s);
     }
-    return englishList.length ? englishList : unknownList;
+    return out;
   } catch (e) {
     return list;
   }
@@ -839,7 +854,11 @@ function tryMovysxFallback(idStr, tmdbIdNum, isTv, se, ep) {
 // ── Output Formatter (ASCII rank prefix keeps #1 at TOP under NuvioMobile UTF-16 sort) ──
 
 function formatStreams(list) {
-  var guarded = applyEnglishAudioGuard(list);
+  var guarded = applyEnglishAudioGuard(list).slice();
+  // Higher resolution always comes first (2160p > 1080p > 720p > 480p)
+  guarded.sort(function (a, b) {
+    return (b.height || 0) - (a.height || 0);
+  });
   return guarded.slice(0, MAX_RESULTS).map(function (s, idx) {
     var rank = idx + 1;
     var qLabel = s.height >= 2160 ? "4K" : s.height + "p";
@@ -867,11 +886,14 @@ function getStreams(tmdbId, mediaType, season, episode) {
   var se = season != null ? Number(season) : 1;
   var ep = episode != null ? Number(episode) : 1;
 
-  // Strict low-hop waterfall: Step 1 -> Step 2 (miss only) -> Step 3 (miss only)
+  // Active provider: VidRock (dead Vidora/MovySX fallbacks disabled by default)
   return tryVidrock(idStr, isTv, se, ep).then(function (vr) {
     if (vr && vr.length) return formatStreams(vr);
-    return tryVidoraPrism(idStr, isTv, se, ep).then(function (vd) {
+    if (!ENABLE_VIDORA && !ENABLE_MOVYSX) return [];
+    var step2 = ENABLE_VIDORA ? tryVidoraPrism(idStr, isTv, se, ep) : Promise.resolve([]);
+    return step2.then(function (vd) {
       if (vd && vd.length) return formatStreams(vd);
+      if (!ENABLE_MOVYSX) return [];
       return tryMovysxFallback(idStr, tmdbIdNum, isTv, se, ep).then(function (mv) {
         return mv && mv.length ? formatStreams(mv) : [];
       });
